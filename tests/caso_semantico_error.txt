@@ -1,13 +1,37 @@
-# Programa sintacticamente correcto con errores semanticos intencionales
+# Programa sintacticamente correcto con las 6 verificaciones semanticas
+
+# 1. Variable no declarada
+z = no_declarada + 1
+
+# 2. Incompatibilidad de tipos en asignacion y operacion binaria
 edad = 20
 nombre = "Ada"
 edad = "veinte"
-resultado = desconocida(1)
+invalida = nombre - 1
+
+# 3. Condicion no numerica en if y rango no entero en for
 if nombre:
     temporal = 5
 
-def sin_retorno():
+for k in range("diez"):
+    temporal = 1
+
+# 4. Redeclaracion de funcion y parametros duplicados
+def repetida(a, a):
+    return a
+
+def repetida(x):
+    return x
+
+# 5. Llamadas: funcion inexistente, uso de void como valor y comparacion void
+resultado = desconocida(1)
+v = imprimir(1)
+igualdad_void = imprimir(1) == imprimir(2)
+
+# 6. Retornos incompatibles, aridad incorrecta y return fuera de funcion
+def retorno_mixto():
     return 10
     return "texto"
 
-sin_retorno(1)
+retorno_mixto(1)
+return 99

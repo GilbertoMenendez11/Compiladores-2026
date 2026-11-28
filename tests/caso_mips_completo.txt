@@ -1,4 +1,4 @@
-# Prueba integral de Fase 4 (Codigo intermedio y ejecucion en MARS)
+# Caso de exito completo para defensa (funciones, if/elif/else, while, for y recursion)
 
 def factorial(n):
     if n <= 1:
@@ -15,9 +15,25 @@ def suma_pares(maximo):
         i = i + 1
     return suma
 
+def suma_rango(n):
+    total = 0
+    for k in range(1, n + 1):
+        total = total + k
+    return total
+
+def clasificar(valor):
+    if valor >= 100:
+        return "Alto"
+    elif valor >= 50:
+        return "Medio"
+    else:
+        return "Bajo"
+
 def main():
     fact = factorial(5)
     pares = suma_pares(10)
+    rango = suma_rango(5)
+    categoria = clasificar(fact)
     div_real = 10 / 4
     modulo = 10 % 3
     negativo = -fact
@@ -28,7 +44,9 @@ def main():
     distintos = saludo != "Otro"
 
     imprimir("Factorial:", fact)
-    imprimir("Suma pares:", pares)
+    imprimir("Suma pares (while):", pares)
+    imprimir("Suma rango (for):", rango)
+    imprimir("Categoria (elif):", categoria)
     imprimir("Division:", div_real)
     imprimir("Modulo:", modulo)
     imprimir("Negativo:", negativo)

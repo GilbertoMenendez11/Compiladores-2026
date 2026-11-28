@@ -1,0 +1,5 @@
+# Prueba de errores lexicos: reporta cada error con su linea y continua
+precio = 10 & 5
+total = precio @ 2
+mensaje = "Cadena sin cerrar
+valido = 42

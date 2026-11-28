@@ -1,32 +1,25 @@
-# Programa de prueba válido actualizado a sintaxis estilo Python
+# Programa valido: calculo del promedio de 3 notas usando funciones
 
-limite = 10
-tasa = 0.5
-mensaje = "Resultado: "
+def sumar_tres(n1, n2, n3):
+    return n1 + n2 + n3
 
-def factorial(n):
-    if n <= 1:
-        return 1
-    else:
-        return n * factorial(n - 1)
-
-def sumaPares(max):
-    suma = 0
-    i = 0
-    while i <= max:
-        if (i % 2) == 0: 
-            suma = suma + i
-        i = i + 1
-    return suma
+def calcular_promedio(n1, n2, n3):
+    suma = sumar_tres(n1, n2, n3)
+    promedio = suma / 3
+    return promedio
 
 def main():
-    x = factorial(5)
-    y = sumaPares(limite)
-    total = (x + y) * tasa - (-1)
-    
-    while x != 0:
-        x = x - 1
-        
-    resultado_final = total
+    nota1 = 8.5
+    nota2 = 9.0
+    nota3 = 8.0
+    prom = calcular_promedio(nota1, nota2, nota3)
+    imprimir("Notas:", nota1, nota2, nota3)
+    imprimir("Promedio:", prom)
+
+    if prom >= 7.0:
+        imprimir("Estado: Aprobado")
+    elif prom >= 6.0:
+        imprimir("Estado: Reposicion")
+    else:
+        imprimir("Estado: Reprobado")
     return
-    

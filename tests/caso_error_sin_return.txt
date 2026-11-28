@@ -1,0 +1,8 @@
+# Prueba de error en tiempo de ejecucion: funcion termina sin ejecutar return
+
+def buscar(x):
+    if x > 0:
+        return x * 2
+
+resultado = buscar(-5)
+imprimir(resultado)

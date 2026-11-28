@@ -1,0 +1,22 @@
+# Programa con funciones recursivas (factorial y Fibonacci) y ciclos for
+
+def factorial(n):
+    if n <= 1:
+        return 1
+    else:
+        return n * factorial(n - 1)
+
+def fibonacci(n):
+    if n <= 1:
+        return n
+    return fibonacci(n - 1) + fibonacci(n - 2)
+
+def main():
+    imprimir("Factoriales del 1 al 6:")
+    for i in range(1, 7):
+        imprimir("factorial:", i, "=", factorial(i))
+
+    imprimir("Fibonacci del 0 al 7:")
+    for j in range(8):
+        imprimir("fib:", j, "=", fibonacci(j))
+    return

@@ -6,3 +6,4 @@ env/
 .vscode/
 *.jar
 *.asm
+!tests/caso_valido.asm

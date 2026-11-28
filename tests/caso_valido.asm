@@ -1,19 +1,25 @@
 .data
-.align 3
-g_limite: .space 8
-.align 3
-g_tasa: .space 8
-.align 3
-g_mensaje: .space 8
 .align 2
 __depth: .word 0
 __err_div_msg: .asciiz "[ERROR DE EJECUCION] Division entre cero"
 __err_stack_msg: .asciiz "[ERROR DE EJECUCION] Desbordamiento de pila: mas de 1000 llamadas anidadas"
+__noret_sumar_tres: .asciiz "[ERROR DE EJECUCION] La funcion 'sumar_tres' termino sin retornar un valor"
+__noret_calcular_promedio: .asciiz "[ERROR DE EJECUCION] La funcion 'calcular_promedio' termino sin retornar un valor"
 .align 3
-dbl1: .double 0.5
-str1: .asciiz "Resultado: "
-__noret_factorial: .asciiz "[ERROR DE EJECUCION] La funcion 'factorial' termino sin retornar un valor"
-__noret_sumaPares: .asciiz "[ERROR DE EJECUCION] La funcion 'sumaPares' termino sin retornar un valor"
+dbl1: .double 8.5
+.align 3
+dbl2: .double 9.0
+.align 3
+dbl3: .double 8.0
+str1: .asciiz "Notas:"
+str2: .asciiz "Promedio:"
+.align 3
+dbl4: .double 7.0
+str3: .asciiz "Estado: Aprobado"
+.align 3
+dbl5: .double 6.0
+str4: .asciiz "Estado: Reposicion"
+str5: .asciiz "Estado: Reprobado"
 
 .text
 .globl main
@@ -21,78 +27,40 @@ main:
     li $t0, -8
     and $sp, $sp, $t0          # alinea la pila a 8 bytes (para los double)
     move $fp, $sp
-    # limite = 10
-    li $t0, 10
-    la $t9, g_limite
-    sw $t0, 0($t9)
-    # tasa = 0.5
-    la $t9, dbl1
-    l.d $f0, 0($t9)
-    la $t9, g_tasa
-    s.d $f0, 0($t9)
-    # mensaje = "Resultado: "
-    la $t0, str1
-    la $t9, g_mensaje
-    sw $t0, 0($t9)
     # call main, 0
     jal f_main
     # halt
     li $v0, 10
     syscall
-    # func factorial(n):
-f_factorial:
+    # func sumar_tres(n1, n2, n3):
+f_sumar_tres:
     addi $sp, $sp, -16
     sw $ra, 8($sp)
     sw $fp, 0($sp)
     move $fp, $sp
-    addi $sp, $sp, -32
+    addi $sp, $sp, -16
     lw $t0, __depth
     addi $t0, $t0, 1
     sw $t0, __depth
     li $t1, 1000
     bgt $t0, $t1, __err_stack
-    # t1 = n <= 1
-    lw $t0, 16($fp)
-    li $t1, 1
-    sle $t0, $t0, $t1
-    sw $t0, -8($fp)
-    # if_false t1 goto L1
-    lw $t0, -8($fp)
-    beq $t0, $zero, L1
-    # return 1
-    li $v0, 1
-    j f_factorial_ret
-    # goto L2
-    j L2
-    # L1:
-L1:
-    # t2 = n - 1
-    lw $t0, 16($fp)
-    li $t1, 1
-    sub $t0, $t0, $t1
-    sw $t0, -16($fp)
-    # param t2
-    addi $sp, $sp, -8
-    lw $t0, -16($fp)
-    sw $t0, 0($sp)
-    # t3 = call factorial, 1
-    jal f_factorial
-    addi $sp, $sp, 8           # saca los argumentos
-    sw $v0, -24($fp)
-    # t4 = n * t3
-    lw $t0, 16($fp)
-    lw $t1, -24($fp)
-    mul $t0, $t0, $t1
-    sw $t0, -32($fp)
-    # return t4
-    lw $v0, -32($fp)
-    j f_factorial_ret
-    # L2:
-L2:
+    # t1 = n1 + n2
+    l.d $f0, 32($fp)
+    l.d $f2, 24($fp)
+    add.d $f0, $f0, $f2
+    s.d $f0, -8($fp)
+    # t2 = t1 + n3
+    l.d $f0, -8($fp)
+    l.d $f2, 16($fp)
+    add.d $f0, $f0, $f2
+    s.d $f0, -16($fp)
+    # return t2
+    l.d $f0, -16($fp)
+    j f_sumar_tres_ret
     # end_func
-    la $a0, __noret_factorial
+    la $a0, __noret_sumar_tres
     j __error
-f_factorial_ret:
+f_sumar_tres_ret:
     lw $t0, __depth
     addi $t0, $t0, -1
     sw $t0, __depth
@@ -101,78 +69,61 @@ f_factorial_ret:
     lw $ra, 8($sp)
     addi $sp, $sp, 16
     jr $ra
-    # func sumaPares(max):
-f_sumaPares:
+    # func calcular_promedio(n1, n2, n3):
+f_calcular_promedio:
     addi $sp, $sp, -16
     sw $ra, 8($sp)
     sw $fp, 0($sp)
     move $fp, $sp
-    addi $sp, $sp, -56
+    addi $sp, $sp, -40
     lw $t0, __depth
     addi $t0, $t0, 1
     sw $t0, __depth
     li $t1, 1000
     bgt $t0, $t1, __err_stack
-    # suma = 0
-    li $t0, 0
-    sw $t0, -8($fp)
-    # i = 0
-    li $t0, 0
-    sw $t0, -16($fp)
-    # L3:
-L3:
-    # t5 = i <= max
-    lw $t0, -16($fp)
-    lw $t1, 16($fp)
-    sle $t0, $t0, $t1
-    sw $t0, -24($fp)
-    # if_false t5 goto L4
-    lw $t0, -24($fp)
-    beq $t0, $zero, L4
-    # t6 = i % 2
-    lw $t0, -16($fp)
-    li $t1, 2
-    beq $t1, $zero, __err_div
-    div $t0, $t1
-    mfhi $t0
-    sw $t0, -32($fp)
-    # t7 = t6 == 0
-    lw $t0, -32($fp)
-    li $t1, 0
-    seq $t0, $t0, $t1
-    sw $t0, -40($fp)
-    # if_false t7 goto L5
-    lw $t0, -40($fp)
-    beq $t0, $zero, L5
-    # t8 = suma + i
-    lw $t0, -8($fp)
-    lw $t1, -16($fp)
-    add $t0, $t0, $t1
-    sw $t0, -48($fp)
-    # suma = t8
-    lw $t0, -48($fp)
-    sw $t0, -8($fp)
-    # L5:
-L5:
-    # t9 = i + 1
-    lw $t0, -16($fp)
-    li $t1, 1
-    add $t0, $t0, $t1
-    sw $t0, -56($fp)
-    # i = t9
-    lw $t0, -56($fp)
-    sw $t0, -16($fp)
-    # goto L3
-    j L3
-    # L4:
-L4:
-    # return suma
-    lw $v0, -8($fp)
-    j f_sumaPares_ret
+    # param n1
+    addi $sp, $sp, -8
+    l.d $f0, 32($fp)
+    s.d $f0, 0($sp)
+    # param n2
+    addi $sp, $sp, -8
+    l.d $f0, 24($fp)
+    s.d $f0, 0($sp)
+    # param n3
+    addi $sp, $sp, -8
+    l.d $f0, 16($fp)
+    s.d $f0, 0($sp)
+    # t3 = call sumar_tres, 3
+    jal f_sumar_tres
+    addi $sp, $sp, 24           # saca los argumentos
+    s.d $f0, -8($fp)
+    # suma = t3
+    l.d $f0, -8($fp)
+    s.d $f0, -16($fp)
+    # t4 = (float) 3
+    li $t0, 3
+    mtc1 $t0, $f0
+    cvt.d.w $f0, $f0
+    s.d $f0, -24($fp)
+    # t5 = suma / t4
+    l.d $f0, -16($fp)
+    l.d $f2, -24($fp)
+    mtc1 $zero, $f4
+    cvt.d.w $f4, $f4
+    c.eq.d $f2, $f4
+    bc1t __err_div
+    div.d $f0, $f0, $f2
+    s.d $f0, -32($fp)
+    # promedio = t5
+    l.d $f0, -32($fp)
+    s.d $f0, -40($fp)
+    # return promedio
+    l.d $f0, -40($fp)
+    j f_calcular_promedio_ret
     # end_func
-    la $a0, __noret_sumaPares
+    la $a0, __noret_calcular_promedio
     j __error
-f_sumaPares_ret:
+f_calcular_promedio_ret:
     lw $t0, __depth
     addi $t0, $t0, -1
     sw $t0, __depth
@@ -187,93 +138,181 @@ f_main:
     sw $ra, 8($sp)
     sw $fp, 0($sp)
     move $fp, $sp
-    addi $sp, $sp, -112
+    addi $sp, $sp, -56
     lw $t0, __depth
     addi $t0, $t0, 1
     sw $t0, __depth
     li $t1, 1000
     bgt $t0, $t1, __err_stack
-    # param 5
+    # nota1 = 8.5
+    la $t9, dbl1
+    l.d $f0, 0($t9)
+    s.d $f0, -8($fp)
+    # nota2 = 9.0
+    la $t9, dbl2
+    l.d $f0, 0($t9)
+    s.d $f0, -16($fp)
+    # nota3 = 8.0
+    la $t9, dbl3
+    l.d $f0, 0($t9)
+    s.d $f0, -24($fp)
+    # param nota1
     addi $sp, $sp, -8
-    li $t0, 5
-    sw $t0, 0($sp)
-    # t10 = call factorial, 1
-    jal f_factorial
-    addi $sp, $sp, 8           # saca los argumentos
-    sw $v0, -8($fp)
-    # x = t10
-    lw $t0, -8($fp)
-    sw $t0, -16($fp)
-    # param limite
+    l.d $f0, -8($fp)
+    s.d $f0, 0($sp)
+    # param nota2
     addi $sp, $sp, -8
-    la $t9, g_limite
-    lw $t0, 0($t9)
+    l.d $f0, -16($fp)
+    s.d $f0, 0($sp)
+    # param nota3
+    addi $sp, $sp, -8
+    l.d $f0, -24($fp)
+    s.d $f0, 0($sp)
+    # t6 = call calcular_promedio, 3
+    jal f_calcular_promedio
+    addi $sp, $sp, 24           # saca los argumentos
+    s.d $f0, -32($fp)
+    # prom = t6
+    l.d $f0, -32($fp)
+    s.d $f0, -40($fp)
+    # param "Notas:"
+    addi $sp, $sp, -8
+    la $t0, str1
     sw $t0, 0($sp)
-    # t11 = call sumaPares, 1
-    jal f_sumaPares
-    addi $sp, $sp, 8           # saca los argumentos
-    sw $v0, -24($fp)
-    # y = t11
-    lw $t0, -24($fp)
-    sw $t0, -32($fp)
-    # t12 = x + y
-    lw $t0, -16($fp)
-    lw $t1, -32($fp)
-    add $t0, $t0, $t1
-    sw $t0, -40($fp)
-    # t13 = (float) t12
-    lw $t0, -40($fp)
-    mtc1 $t0, $f0
-    cvt.d.w $f0, $f0
-    s.d $f0, -48($fp)
-    # t14 = t13 * tasa
-    l.d $f0, -48($fp)
-    la $t9, g_tasa
+    # param nota1
+    addi $sp, $sp, -8
+    l.d $f0, -8($fp)
+    s.d $f0, 0($sp)
+    # param nota2
+    addi $sp, $sp, -8
+    l.d $f0, -16($fp)
+    s.d $f0, 0($sp)
+    # param nota3
+    addi $sp, $sp, -8
+    l.d $f0, -24($fp)
+    s.d $f0, 0($sp)
+    # call imprimir, 4
+    lw $a0, 24($sp)
+    li $v0, 4                  # print_string
+    syscall
+    li $a0, 32
+    li $v0, 11                 # espacio
+    syscall
+    l.d $f12, 16($sp)
+    li $v0, 3                  # print_double
+    syscall
+    li $a0, 32
+    li $v0, 11                 # espacio
+    syscall
+    l.d $f12, 8($sp)
+    li $v0, 3                  # print_double
+    syscall
+    li $a0, 32
+    li $v0, 11                 # espacio
+    syscall
+    l.d $f12, 0($sp)
+    li $v0, 3                  # print_double
+    syscall
+    li $a0, 10
+    li $v0, 11                 # salto de linea
+    syscall
+    addi $sp, $sp, 32           # saca los argumentos
+    # param "Promedio:"
+    addi $sp, $sp, -8
+    la $t0, str2
+    sw $t0, 0($sp)
+    # param prom
+    addi $sp, $sp, -8
+    l.d $f0, -40($fp)
+    s.d $f0, 0($sp)
+    # call imprimir, 2
+    lw $a0, 8($sp)
+    li $v0, 4                  # print_string
+    syscall
+    li $a0, 32
+    li $v0, 11                 # espacio
+    syscall
+    l.d $f12, 0($sp)
+    li $v0, 3                  # print_double
+    syscall
+    li $a0, 10
+    li $v0, 11                 # salto de linea
+    syscall
+    addi $sp, $sp, 16           # saca los argumentos
+    # t7 = prom >= 7.0
+    l.d $f0, -40($fp)
+    la $t9, dbl4
     l.d $f2, 0($t9)
-    mul.d $f0, $f0, $f2
-    s.d $f0, -56($fp)
-    # t15 = -1
     li $t0, 1
-    neg $t0, $t0
-    sw $t0, -64($fp)
-    # t16 = (float) t15
-    lw $t0, -64($fp)
-    mtc1 $t0, $f0
-    cvt.d.w $f0, $f0
-    s.d $f0, -72($fp)
-    # t17 = t14 - t16
-    l.d $f0, -56($fp)
-    l.d $f2, -72($fp)
-    sub.d $f0, $f0, $f2
-    s.d $f0, -80($fp)
-    # total = t17
-    l.d $f0, -80($fp)
-    s.d $f0, -88($fp)
-    # L6:
-L6:
-    # t18 = x != 0
-    lw $t0, -16($fp)
-    li $t1, 0
-    sne $t0, $t0, $t1
-    sw $t0, -96($fp)
-    # if_false t18 goto L7
-    lw $t0, -96($fp)
-    beq $t0, $zero, L7
-    # t19 = x - 1
-    lw $t0, -16($fp)
-    li $t1, 1
-    sub $t0, $t0, $t1
-    sw $t0, -104($fp)
-    # x = t19
-    lw $t0, -104($fp)
-    sw $t0, -16($fp)
-    # goto L6
-    j L6
-    # L7:
-L7:
-    # resultado_final = total
-    l.d $f0, -88($fp)
-    s.d $f0, -112($fp)
+    c.le.d $f2, $f0
+    bc1t __fcmp_1
+    li $t0, 0
+__fcmp_1:
+    sw $t0, -48($fp)
+    # if_false t7 goto L1
+    lw $t0, -48($fp)
+    beq $t0, $zero, L1
+    # param "Estado: Aprobado"
+    addi $sp, $sp, -8
+    la $t0, str3
+    sw $t0, 0($sp)
+    # call imprimir, 1
+    lw $a0, 0($sp)
+    li $v0, 4                  # print_string
+    syscall
+    li $a0, 10
+    li $v0, 11                 # salto de linea
+    syscall
+    addi $sp, $sp, 8           # saca los argumentos
+    # goto L2
+    j L2
+    # L1:
+L1:
+    # t8 = prom >= 6.0
+    l.d $f0, -40($fp)
+    la $t9, dbl5
+    l.d $f2, 0($t9)
+    li $t0, 1
+    c.le.d $f2, $f0
+    bc1t __fcmp_2
+    li $t0, 0
+__fcmp_2:
+    sw $t0, -56($fp)
+    # if_false t8 goto L3
+    lw $t0, -56($fp)
+    beq $t0, $zero, L3
+    # param "Estado: Reposicion"
+    addi $sp, $sp, -8
+    la $t0, str4
+    sw $t0, 0($sp)
+    # call imprimir, 1
+    lw $a0, 0($sp)
+    li $v0, 4                  # print_string
+    syscall
+    li $a0, 10
+    li $v0, 11                 # salto de linea
+    syscall
+    addi $sp, $sp, 8           # saca los argumentos
+    # goto L4
+    j L4
+    # L3:
+L3:
+    # param "Estado: Reprobado"
+    addi $sp, $sp, -8
+    la $t0, str5
+    sw $t0, 0($sp)
+    # call imprimir, 1
+    lw $a0, 0($sp)
+    li $v0, 4                  # print_string
+    syscall
+    li $a0, 10
+    li $v0, 11                 # salto de linea
+    syscall
+    addi $sp, $sp, 8           # saca los argumentos
+    # L4:
+L4:
+    # L2:
+L2:
     # return
     j f_main_ret
     # end_func
@@ -287,7 +326,7 @@ f_main_ret:
     addi $sp, $sp, 16
     jr $ra
 
-# ======================= RUNTIME =======================
+# ------------------------------ RUNTIME 
 # __concat: $a0 = s1, $a1 = s2  ->  $v0 = nueva cadena s1 + s2 (memoria con sbrk)
 __concat:
     move $t4, $a0

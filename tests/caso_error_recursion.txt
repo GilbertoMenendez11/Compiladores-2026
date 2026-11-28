@@ -1,0 +1,6 @@
+# Prueba de error en tiempo de ejecucion: desbordamiento de pila (>1000 llamadas)
+
+def infinito(n):
+    return infinito(n + 1)
+
+infinito(1)
