@@ -14,7 +14,7 @@ class ASTNode:
         self,
         kind: str,
         value: str | None = None,
-        children: list["ASTNode"] | None = None,
+        children: list[ASTNode] | None = None,
         line: int = 0,
         column: int = 0,
     ):
@@ -24,7 +24,12 @@ class ASTNode:
         self.line = line
         self.column = column
 
-    def pretty( self, prefix: str = "", is_last: bool = True, is_root: bool = True,show_types: bool = False,
+    def pretty(
+        self,
+        prefix: str = "",
+        is_last: bool = True,
+        is_root: bool = True,
+        show_types: bool = False,
     ) -> str:
         label = self.kind if self.value is None else f"{self.kind}: {self.value}"
         node_type = getattr(self, "type", None)
@@ -127,9 +132,10 @@ class Parser:
             f"Se esperaba un identificador{' ' + context if context else ''} pero se encontró {self.describe(self.current)}"
         )
 
-    def synchronize(self):
+    def synchronize(self, stop_at_dedent: bool = False):
         """Recuperación en Modo Pánico (salta al siguiente NEWLINE, DEDENT o palabra clave)."""
-
+        if self.at_end() or (stop_at_dedent and self.check_type("DEDENT")):
+            return
         self.advance()
         while not self.at_end():
             if self.tokens[self.pos - 1].type == "NEWLINE":
@@ -161,7 +167,7 @@ class Parser:
                 program.children.append(self.statement())
             except ParseError as err:
                 self.errors.append(err)
-                self.synchronize()
+                self.synchronize(stop_at_dedent=False)
         return program, self.errors
 
     def statement(self) -> ASTNode:
@@ -171,6 +177,8 @@ class Parser:
             return self.if_statement()
         if self.check("while"):
             return self.while_statement()
+        if self.check("for"):
+            return self.for_statement()
         if self.check("return"):
             return self.return_statement()
         if self.check("else", "elif"):
@@ -251,6 +259,66 @@ class Parser:
         body = self.block()
         return ASTNode("While", children=[cond, body], line=tok.line, column=tok.column)
 
+    def for_statement(self) -> ASTNode:
+        tok = self.advance()
+        var_tok = self.expect_id("como variable de control del 'for'")
+        self.expect("in", "después de la variable del 'for'")
+        range_tok = self.expect_id("esperando 'range' en el ciclo 'for'")
+        if range_tok.value != "range":
+            raise self.error(
+                f"Solo se admite 'range(...)' en el ciclo 'for', se encontró '{range_tok.value}'",
+                range_tok,
+            )
+        self.expect("(", "después de 'range'")
+
+        args: list[ASTNode] = []
+        if not self.check(")"):
+            args.append(self.expression())
+            while self.check(","):
+                self.advance()
+                args.append(self.expression())
+        self.expect(")", "al cerrar argumentos de 'range'")
+
+        if not (1 <= len(args) <= 3):
+            raise self.error(
+                f"'range' espera entre 1 y 3 argumentos, pero recibió {len(args)}",
+                range_tok,
+            )
+
+        self.expect(":", "después del encabezado del 'for'")
+        body = self.block()
+
+        if len(args) == 1:
+            inicio = ASTNode(
+                "Entero", value="0", line=range_tok.line, column=range_tok.column
+            )
+            fin = args[0]
+            paso = ASTNode(
+                "Entero", value="1", line=range_tok.line, column=range_tok.column
+            )
+        elif len(args) == 2:
+            inicio, fin = args
+            paso = ASTNode(
+                "Entero", value="1", line=range_tok.line, column=range_tok.column
+            )
+        else:
+            inicio, fin, paso = args
+
+        return ASTNode(
+            "For",
+            value=var_tok.value,
+            children=[
+                ASTNode(
+                    "Inicio", children=[inicio], line=inicio.line, column=inicio.column
+                ),
+                ASTNode("Fin", children=[fin], line=fin.line, column=fin.column),
+                ASTNode("Paso", children=[paso], line=paso.line, column=paso.column),
+                body,
+            ],
+            line=tok.line,
+            column=tok.column,
+        )
+
     def return_statement(self) -> ASTNode:
         tok = self.advance()
         val = None
@@ -263,17 +331,18 @@ class Parser:
 
     def block(self) -> ASTNode:
         self.expect_type("NEWLINE", "esperando salto de línea antes del bloque")
+        self.consume_newlines()
         self.expect_type("INDENT", "esperando indentación para el bloque")
         stmts = []
         while not self.check_type("DEDENT") and not self.at_end():
             self.consume_newlines()
-            if self.check_type("DEDENT"):
+            if self.check_type("DEDENT") or self.at_end():
                 break
             try:
                 stmts.append(self.statement())
             except ParseError as err:
                 self.errors.append(err)
-                self.synchronize()
+                self.synchronize(stop_at_dedent=True)
         self.expect_type("DEDENT", "al cerrar el bloque")
         return ASTNode("Bloque", children=stmts)
 
