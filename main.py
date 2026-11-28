@@ -1,23 +1,46 @@
+from __future__ import annotations
+
+import argparse
 import os
-import sys
 
 from intermedio import IntermediateCodeGenerator, format_code, format_quads
 from lexer import Lexer
 from mips import MipsGenerator
-from parser import Parser
 from semantico import SemanticAnalyzer, format_table
+from sintactico import Parser
+
+
+def build_cli() -> argparse.ArgumentParser:
+    cli = argparse.ArgumentParser(
+        description="Compilador de subconjunto de Python a MIPS32 (MARS 4.5)."
+    )
+    cli.add_argument("archivo", help="Ruta del archivo fuente a compilar.")
+    cli.add_argument(
+        "--tokens",
+        action="store_true",
+        help="Muestra la lista completa de tokens detectados en la Fase 1.",
+    )
+    cli.add_argument(
+        "--ast",
+        action="store_true",
+        help="Muestra el AST en la Fase 2 y el AST decorado con tipos en la Fase 3.",
+    )
+    cli.add_argument(
+        "--cuadruplos",
+        action="store_true",
+        help="Muestra la tabla de cuádruplos de la Fase 4A.",
+    )
+    cli.add_argument(
+        "--asm",
+        action="store_true",
+        help="Muestra en consola el código ensamblador MIPS32 generado en la Fase 4B.",
+    )
+    return cli
 
 
 def main():
-    args = sys.argv[1:]
-    mostrar_cuadruplos = "--cuadruplos" in args
-    archivos = [a for a in args if a != "--cuadruplos"]
-
-    if len(archivos) != 1:
-        print("Uso: python main.py <ruta_archivo> [--cuadruplos]")
-        return
-
-    ruta_archivo = archivos[0]
+    args = build_cli().parse_args()
+    ruta_archivo = args.archivo
 
     try:
         with open(ruta_archivo, "r", encoding="utf-8") as archivo:
@@ -31,12 +54,15 @@ def main():
     lexer = Lexer(codigo)
     tokens, errores = lexer.tokenize()
 
-    for token in tokens:
-        print(
-            f"[TOKEN] Tipo: {token.type:15} | "
-            f"Lexema: '{token.value}' | "
-            f"Posición: [Línea {token.line}, Col {token.column}]"
-        )
+    if args.tokens:
+        for token in tokens:
+            print(
+                f"[TOKEN] Tipo: {token.type:15} | "
+                f"Lexema: '{token.value}' | "
+                f"Posición: [Línea {token.line}, Col {token.column}]"
+            )
+    else:
+        print(f"Tokens reconocidos: {len(tokens)}")
 
     for error in errores:
         print(
@@ -45,7 +71,11 @@ def main():
         )
 
     if errores:
+        print(f"Errores léxicos: {len(errores)}")
+        print("Resultado: COMPILACIÓN CON ERRORES LÉXICOS")
         return
+
+    print("Análisis léxico completado sin errores.")
 
     print("\n-----FASE 2: ANÁLISIS SINTÁCTICO-----")
 
@@ -59,10 +89,12 @@ def main():
                 f"en Posición: [Línea {error.line}, Col {error.column}]"
             )
         print(f"Errores sintácticos: {len(errores_sintacticos)}")
+        print("Resultado: COMPILACIÓN CON ERRORES SINTÁCTICOS")
         return
 
     print("Análisis sintáctico completado sin errores.")
-    print(ast.pretty())
+    if args.ast:
+        print(ast.pretty())
     print("Errores sintácticos: 0")
 
     print("\n-----FASE 3: ANÁLISIS SEMÁNTICO-----")
@@ -71,6 +103,10 @@ def main():
 
     print("\n-----TABLA DE SÍMBOLOS-----")
     print(format_table(tabla))
+
+    if args.ast:
+        print("\n-----AST DECORADO-----")
+        print(ast.pretty(show_types=True))
 
     if errores_semanticos:
         for error in errores_semanticos:
@@ -90,7 +126,7 @@ def main():
     cuadruplos = ir_gen.generate(ast)
     print(format_code(cuadruplos))
 
-    if mostrar_cuadruplos:
+    if args.cuadruplos:
         print("\n-----TABLA DE CUÁDRUPLOS-----")
         print(format_quads(cuadruplos))
 
@@ -109,6 +145,10 @@ def main():
     except OSError as error:
         print(f"Error al escribir el archivo MIPS: {error}")
         return
+
+    if args.asm:
+        print("\n-----CÓDIGO ENSAMBLADOR MIPS32-----")
+        print(codigo_mips)
 
     print(f"Archivo MIPS generado en: {ruta_salida}")
     print("Resultado: COMPILACIÓN EXITOSA")

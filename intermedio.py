@@ -7,9 +7,11 @@ expresión tiene el atributo .type) y produce Código de Tres Direcciones,
 representado internamente como una lista de Cuádruplos (op, arg1, arg2, result).
 """
 
+from __future__ import annotations
+
 from typing import NamedTuple
 
-from parser import ASTNode
+from sintactico import ASTNode
 
 # 1. ESTRUCTURAS DE DATOS
 
