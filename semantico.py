@@ -1,4 +1,4 @@
-"""Analizador semantico para el AST generado por parser.py.
+"""Analizador semantico para el AST generado por sintactico.py.
 
 Fase 3 del proyecto Compiladores-2026.
 
@@ -12,9 +12,7 @@ from typing import NamedTuple
 
 from sintactico import ASTNode
 
-# ---------------------------------------------------------------------------
 # 1. ESTRUCTURAS DE DATOS
-# ---------------------------------------------------------------------------
 
 
 class Symbol(NamedTuple):
@@ -92,9 +90,7 @@ class SymbolTable:
                 break
 
 
-# ---------------------------------------------------------------------------
 # 2. REGLAS DE TIPOS
-# ---------------------------------------------------------------------------
 
 ERROR = "error"
 NUMERIC = ("int", "float")
@@ -154,9 +150,7 @@ def binary_result(op: str, left: str, right: str) -> str:
     return ERROR
 
 
-# ---------------------------------------------------------------------------
 # 3. ANALIZADOR SEMANTICO
-# ---------------------------------------------------------------------------
 
 
 class SemanticAnalyzer:
@@ -307,6 +301,43 @@ class SemanticAnalyzer:
         self.check_condition(condition, "while")
         self.visit(body)
 
+    def visit_For(self, node: ASTNode):
+        inicio_node = node.children[0].children[0]
+        fin_node = node.children[1].children[0]
+        paso_node = node.children[2].children[0]
+        body = node.children[3]
+
+        for label, expr in (
+            ("inicio", inicio_node),
+            ("fin", fin_node),
+            ("paso", paso_node),
+        ):
+            arg_type = self.visit(expr)
+            if arg_type not in ("int", ANY, ERROR):
+                self.error(
+                    f"El parametro '{label}' de 'range' debe ser de tipo 'int', se encontro '{arg_type}'",
+                    expr,
+                )
+
+        existing = self.table.lookup_local(node.value)
+        if existing is not None and existing.category == "funcion":
+            self.error(
+                f"No se puede usar el nombre de funcion '{node.value}' como variable de control del 'for'",
+                node,
+            )
+        elif existing is None:
+            symbol = Symbol(
+                node.value, "variable", "int", self.table.current_scope, node.line
+            )
+            self.table.declare(symbol)
+        elif not assignable(existing.type, "int"):
+            self.error(
+                f"La variable de control '{node.value}' del 'for' es de tipo '{existing.type}', no compatible con 'int'",
+                node,
+            )
+
+        self.visit(body)
+
     def visit_SentenciaExpresion(self, node: ASTNode):
         if node.children:
             self.visit(node.children[0])
@@ -363,6 +394,12 @@ class SemanticAnalyzer:
         if symbol.category == "funcion":
             self.error(
                 f"'{node.value}' es una funcion; debe invocarse con parentesis", node
+            )
+            return ERROR
+        if symbol.scope not in ("global", self.table.current_scope):
+            self.error(
+                f"No se puede acceder a la variable local '{node.value}' de '{symbol.scope}' desde '{self.table.current_scope}' (pasela como parametro)",
+                node,
             )
             return ERROR
         return symbol.type
