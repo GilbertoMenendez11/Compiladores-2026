@@ -2,7 +2,7 @@
 MÓDULO: lexer.py
 PROYECTO FINAL: COMPILADORES - FASE 1 Análisis Léxico (Con Indentación)
 """
-
+from __future__ import annotations
 import re
 from typing import NamedTuple
 

@@ -1,8 +1,10 @@
 """
-MÓDULO: parser.py
+MÓDULO: sintactico.py
 PROYECTO FINAL: COMPILADORES - FASE 2 (VERSIÓN PYTHON)
 Analizador Sintáctico Descendente Recursivo basado en indentación.
 """
+
+from __future__ import annotations
 
 from lexer import Token
 
@@ -22,17 +24,26 @@ class ASTNode:
         self.line = line
         self.column = column
 
-    def pretty(
-        self, prefix: str = "", is_last: bool = True, is_root: bool = True
+    def pretty( self, prefix: str = "", is_last: bool = True, is_root: bool = True,show_types: bool = False,
     ) -> str:
         label = self.kind if self.value is None else f"{self.kind}: {self.value}"
+        node_type = getattr(self, "type", None)
+        if show_types and node_type:
+            label = f"{label} [{node_type}]"
         if is_root:
             lines, child_prefix = [label], ""
         else:
             lines = [prefix + ("└── " if is_last else "├── ") + label]
             child_prefix = prefix + ("    " if is_last else "│   ")
         for i, child in enumerate(self.children):
-            lines.append(child.pretty(child_prefix, i == len(self.children) - 1, False))
+            lines.append(
+                child.pretty(
+                    child_prefix,
+                    i == len(self.children) - 1,
+                    False,
+                    show_types=show_types,
+                )
+            )
         return "\n".join(lines)
 
 

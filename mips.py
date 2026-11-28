@@ -5,6 +5,7 @@ PROYECTO FINAL: COMPILADORES - FASE 4 (PARTE B)
 Generador de Código Objeto: traduce los cuádruplos de la Fase 4 a ensamblador
 MIPS32 que se ejecuta en el simulador MARS 4.5.
 """
+from __future__ import annotations
 
 from typing import Dict, List
 

@@ -6,9 +6,11 @@ Decora cada nodo de expresion y funcion del AST con el atributo `.type`
 para su consumo en la Fase 4 (generacion de codigo intermedio y MIPS).
 """
 
+from __future__ import annotations
+
 from typing import NamedTuple
 
-from parser import ASTNode
+from sintactico import ASTNode
 
 # ---------------------------------------------------------------------------
 # 1. ESTRUCTURAS DE DATOS
