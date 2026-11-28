@@ -5,49 +5,58 @@ PROYECTO FINAL: COMPILADORES - FASE 4 (PARTE B)
 Generador de Código Objeto: traduce los cuádruplos de la Fase 4 a ensamblador
 MIPS32 que se ejecuta en el simulador MARS 4.5.
 """
-from __future__ import annotations
 
-from typing import Dict, List
+from __future__ import annotations
 
 from intermedio import Quad
 
 RUNTIME_ERRORS = {
-    '__err_div': "[ERROR DE EJECUCION] Division entre cero",
-    '__err_stack': "[ERROR DE EJECUCION] Desbordamiento de pila: mas de 1000 llamadas anidadas",
+    "__err_div": "[ERROR DE EJECUCION] Division entre cero",
+    "__err_stack": "[ERROR DE EJECUCION] Desbordamiento de pila: mas de 1000 llamadas anidadas",
 }
 MAX_DEPTH = 1000
 
 
 def is_literal(op: str) -> bool:
-    return op[0] == '"' or op[0].isdigit()
+    if not op:
+        return False
+    return (
+        op[0] == '"'
+        or op[0].isdigit()
+        or (op[0] == "-" and len(op) > 1 and op[1].isdigit())
+    )
 
 
 def literal_type(op: str) -> str:
     if op[0] == '"':
-        return 'string'
-    return 'float' if '.' in op else 'int'
+        return "string"
+    return "float" if "." in op else "int"
 
 
 class MipsGenerator:
 
-    def __init__(self, code: List[Quad], types: Dict[str, Dict[str, str]],
-                 return_types: Dict[str, str]):
+    def __init__(
+        self,
+        code: list[Quad],
+        types: dict[str, dict[str, str]],
+        return_types: dict[str, str],
+    ):
         self.code = code
         self.types = types
         self.return_types = return_types
-        self.globals = {n: t for n, t in types[''].items() if not self.is_temp(n)}
-        self.data: List[str] = []
-        self.text: List[str] = []
-        self.strings: Dict[str, str] = {}      # literal -> etiqueta
-        self.doubles: Dict[str, str] = {}      # literal -> etiqueta
-        self.func = ''                          # función actual ('' = código global)
-        self.slots: Dict[str, int] = {}         # nombre -> desplazamiento desde $fp
-        self.pending: List[str] = []            # tipos de los 'param' pendientes
+        self.globals = {n: t for n, t in types[""].items() if not self.is_temp(n)}
+        self.data: list[str] = []
+        self.text: list[str] = []
+        self.strings: dict[str, str] = {}  # literal -> etiqueta
+        self.doubles: dict[str, str] = {}  # literal -> etiqueta
+        self.func = ""  # función actual ('' = código global)
+        self.slots: dict[str, int] = {}  # nombre -> desplazamiento desde $fp
+        self.pending: list[str] = []  # tipos de los 'param' pendientes
         self.counter = 0
 
     @staticmethod
     def is_temp(name: str) -> bool:
-        return name[0] == 't' and name[1:].isdigit()
+        return len(name) > 1 and name[0] == "t" and name[1:].isdigit()
 
     def emit(self, line: str):
         self.text.append("    " + line)
@@ -63,7 +72,7 @@ class MipsGenerator:
     def type_of(self, op: str) -> str:
         if is_literal(op):
             return literal_type(op)
-        return self.types[self.func].get(op) or self.types[''][op]
+        return self.types.get(self.func, {}).get(op) or self.types[""].get(op, "int")
 
     def address(self, name: str) -> str:
         """Dirección de memoria de una variable o temporal."""
@@ -89,7 +98,7 @@ class MipsGenerator:
         """Carga un int o la dirección de un string en un registro entero."""
         if op[0] == '"':
             self.emit(f"la {reg}, {self.string_label(op)}")
-        elif op[0].isdigit():
+        elif op[0].isdigit() or (op[0] == "-" and len(op) > 1 and op[1].isdigit()):
             self.emit(f"li {reg}, {op}")
         else:
             self.emit(f"lw {reg}, {self.address(op)}")
@@ -114,11 +123,13 @@ class MipsGenerator:
             self.data += [".align 3", f"g_{name}: .space 8"]
         self.data += [".align 2", "__depth: .word 0"]
         for lbl, msg in RUNTIME_ERRORS.items():
-            self.data.append(f"{lbl}_msg: .asciiz \"{msg}\"")
+            self.data.append(f'{lbl}_msg: .asciiz "{msg}"')
 
         self.text += [".text", ".globl main", "main:"]
         self.emit("li $t0, -8")
-        self.emit("and $sp, $sp, $t0          # alinea la pila a 8 bytes (para los double)")
+        self.emit(
+            "and $sp, $sp, $t0          # alinea la pila a 8 bytes (para los double)"
+        )
         self.emit("move $fp, $sp")
         segments = self.split_segments()
         for name, quads in segments:
@@ -128,27 +139,27 @@ class MipsGenerator:
 
     def split_segments(self):
         """Separa el código global de cada función."""
-        segments, current, name = [], [], ''
+        segments, current, name = [], [], ""
         for q in self.code:
-            if q.op == 'func':
+            if q.op == "func":
                 segments.append((name, current))
                 current, name = [], q.arg1
             current.append(q)
-            if q.op == 'end_func':
+            if q.op == "end_func":
                 segments.append((name, current))
                 current, name = [], None
         if current:
             segments.append((name, current))
         return [(n, qs) for n, qs in segments if qs]
 
-    def segment(self, name: str, quads: List[Quad]):
+    def segment(self, name: str, quads: list[Quad]):
         self.func = name
         self.slots = {}
-        local_names = [n for n in self.types[name] if name or self.is_temp(n)]
+        local_names = [n for n in self.types.get(name, {}) if name or self.is_temp(n)]
         params = quads[0].arg2.split(", ") if name and quads[0].arg2 else []
         n = len(params)
         for k, p in enumerate(params):
-            self.slots[p] = 16 + 8 * (n - 1 - k)        # los pushea el llamador
+            self.slots[p] = 16 + 8 * (n - 1 - k)  # los pushea el llamador
         locals_ = [x for x in local_names if x not in self.slots]
         for i, x in enumerate(locals_):
             self.slots[x] = -8 * (i + 1)
@@ -156,13 +167,15 @@ class MipsGenerator:
 
         for q in quads:
             self.text.append(f"    # {q}")
-            if q.op == 'func':
+            if q.op == "func":
                 self.prologue(q.arg1, frame_size)
-            elif q.op == 'end_func':
+            elif q.op == "end_func":
                 self.epilogue(name)
             else:
                 if not name and frame_size and q is quads[0]:
-                    self.emit(f"addi $sp, $sp, -{frame_size}   # temporales del codigo global")
+                    self.emit(
+                        f"addi $sp, $sp, -{frame_size}   # temporales del codigo global"
+                    )
                 self.translate(q)
 
     def prologue(self, name: str, frame_size: int):
@@ -180,9 +193,9 @@ class MipsGenerator:
         self.emit("bgt $t0, $t1, __err_stack")
 
     def epilogue(self, name: str):
-        if self.return_types[name] != 'void':
+        if self.return_types.get(name, "void") != "void":
             msg = f"[ERROR DE EJECUCION] La funcion '{name}' termino sin retornar un valor"
-            self.data.append(f"__noret_{name}: .asciiz \"{msg}\"")
+            self.data.append(f'__noret_{name}: .asciiz "{msg}"')
             self.emit(f"la $a0, __noret_{name}")
             self.emit("j __error")
         self.label(f"f_{name}_ret")
@@ -198,17 +211,17 @@ class MipsGenerator:
     # ---------- traducción de cada cuádruplo ----------
     def translate(self, q: Quad):
         op = q.op
-        if op == '=':
-            if self.type_of(q.result) == 'float':
+        if op == "=":
+            if self.type_of(q.result) == "float":
                 self.load_double(q.arg1, "$f0")
                 self.store_double("$f0", q.result)
             else:
                 self.load_word(q.arg1, "$t0")
                 self.store_word("$t0", q.result)
-        elif op in ('+', '-', '*', '/', '%', '<', '>', '<=', '>=', '==', '!='):
+        elif op in ("+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!="):
             self.binary(q)
-        elif op == 'neg':
-            if self.type_of(q.result) == 'float':
+        elif op == "neg":
+            if self.type_of(q.result) == "float":
                 self.load_double(q.arg1, "$f0")
                 self.emit("neg.d $f0, $f0")
                 self.store_double("$f0", q.result)
@@ -216,8 +229,8 @@ class MipsGenerator:
                 self.load_word(q.arg1, "$t0")
                 self.emit("neg $t0, $t0")
                 self.store_word("$t0", q.result)
-        elif op == 'not':
-            if self.type_of(q.arg1) == 'float':
+        elif op == "not":
+            if self.type_of(q.arg1) == "float":
                 lbl = self.unique("__fnot_")
                 self.load_double(q.arg1, "$f0")
                 self.emit("mtc1 $zero, $f2")
@@ -232,8 +245,8 @@ class MipsGenerator:
                 self.load_word(q.arg1, "$t0")
                 self.emit("seq $t0, $t0, $zero")
                 self.store_word("$t0", q.result)
-        elif op == 'if_false':
-            if self.type_of(q.arg1) == 'float':
+        elif op == "if_false":
+            if self.type_of(q.arg1) == "float":
                 self.load_double(q.arg1, "$f0")
                 self.emit("mtc1 $zero, $f2")
                 self.emit("cvt.d.w $f2, $f2")
@@ -242,35 +255,35 @@ class MipsGenerator:
             else:
                 self.load_word(q.arg1, "$t0")
                 self.emit(f"beq $t0, $zero, {q.result}")
-        elif op == 'itof':
+        elif op == "itof":
             self.load_word(q.arg1, "$t0")
             self.emit("mtc1 $t0, $f0")
             self.emit("cvt.d.w $f0, $f0")
             self.store_double("$f0", q.result)
-        elif op == 'label':
+        elif op == "label":
             self.label(q.result)
-        elif op == 'goto':
+        elif op == "goto":
             self.emit(f"j {q.result}")
-        elif op == 'param':
+        elif op == "param":
             t = self.type_of(q.arg1)
             self.emit("addi $sp, $sp, -8")
-            if t == 'float':
+            if t == "float":
                 self.load_double(q.arg1, "$f0")
                 self.emit("s.d $f0, 0($sp)")
             else:
                 self.load_word(q.arg1, "$t0")
                 self.emit("sw $t0, 0($sp)")
             self.pending.append(t)
-        elif op == 'call':
+        elif op == "call":
             self.call(q)
-        elif op == 'return':
+        elif op == "return":
             if q.arg1 is not None:
-                if self.type_of(q.arg1) == 'float':
+                if self.type_of(q.arg1) == "float":
                     self.load_double(q.arg1, "$f0")
                 else:
                     self.load_word(q.arg1, "$v0")
             self.emit(f"j f_{self.func}_ret")
-        elif op == 'halt':
+        elif op == "halt":
             self.emit("li $v0, 10")
             self.emit("syscall")
         else:
@@ -283,86 +296,107 @@ class MipsGenerator:
         rt = self.type_of(q.arg2)
 
         # ----- Cadenas -----
-        if lt == 'string' or rt == 'string':
+        if lt == "string" or rt == "string":
             self.load_word(q.arg1, "$a0")
             self.load_word(q.arg2, "$a1")
-            if op == '+':
+            if op == "+":
                 self.emit("jal __concat")
                 self.store_word("$v0", q.result)
-            elif op == '==':
+            elif op == "==":
                 self.emit("jal __strequal")
                 self.store_word("$v0", q.result)
-            elif op == '!=':
+            elif op == "!=":
                 self.emit("jal __strequal")
                 self.emit("xori $v0, $v0, 1")
                 self.store_word("$v0", q.result)
             else:
-                raise NotImplementedError(f"Operador '{op}' no soportado para string en MIPS")
+                raise NotImplementedError(
+                    f"Operador '{op}' no soportado para string en MIPS"
+                )
             return
 
         # ----- Punto flotante (double) -----
-        if lt == 'float' or rt == 'float':
+        if lt == "float" or rt == "float":
             self.load_double(q.arg1, "$f0")
             self.load_double(q.arg2, "$f2")
-            if op == '+':
+            if op == "+":
                 self.emit("add.d $f0, $f0, $f2")
                 self.store_double("$f0", q.result)
-            elif op == '-':
+            elif op == "-":
                 self.emit("sub.d $f0, $f0, $f2")
                 self.store_double("$f0", q.result)
-            elif op == '*':
+            elif op == "*":
                 self.emit("mul.d $f0, $f0, $f2")
                 self.store_double("$f0", q.result)
-            elif op == '/':
+            elif op == "/":
                 self.emit("mtc1 $zero, $f4")
                 self.emit("cvt.d.w $f4, $f4")
                 self.emit("c.eq.d $f2, $f4")
                 self.emit("bc1t __err_div")
                 self.emit("div.d $f0, $f0, $f2")
                 self.store_double("$f0", q.result)
-            elif op in ('<', '>', '<=', '>=', '==', '!='):
+            elif op == "%":
+                self.emit("mtc1 $zero, $f4")
+                self.emit("cvt.d.w $f4, $f4")
+                self.emit("c.eq.d $f2, $f4")
+                self.emit("bc1t __err_div")
+                self.emit("div.d $f6, $f0, $f2")
+                self.emit("trunc.w.d $f6, $f6")
+                self.emit("cvt.d.w $f6, $f6")
+                self.emit("mul.d $f6, $f6, $f2")
+                self.emit("sub.d $f0, $f0, $f6")
+                self.store_double("$f0", q.result)
+            elif op in ("<", ">", "<=", ">=", "==", "!="):
                 lbl = self.unique("__fcmp_")
                 self.emit("li $t0, 1")
-                if op == '<':
+                if op == "<":
                     self.emit("c.lt.d $f0, $f2")
                     self.emit(f"bc1t {lbl}")
-                elif op == '>':
+                elif op == ">":
                     self.emit("c.lt.d $f2, $f0")
                     self.emit(f"bc1t {lbl}")
-                elif op == '<=':
+                elif op == "<=":
                     self.emit("c.le.d $f0, $f2")
                     self.emit(f"bc1t {lbl}")
-                elif op == '>=':
+                elif op == ">=":
                     self.emit("c.le.d $f2, $f0")
                     self.emit(f"bc1t {lbl}")
-                elif op == '==':
+                elif op == "==":
                     self.emit("c.eq.d $f0, $f2")
                     self.emit(f"bc1t {lbl}")
-                elif op == '!=':
+                elif op == "!=":
                     self.emit("c.eq.d $f0, $f2")
                     self.emit(f"bc1f {lbl}")
                 self.emit("li $t0, 0")
                 self.label(lbl)
                 self.store_word("$t0", q.result)
             else:
-                raise NotImplementedError(f"Operador '{op}' no soportado para float en MIPS")
+                raise NotImplementedError(
+                    f"Operador '{op}' no soportado para float en MIPS"
+                )
             return
 
         # ----- Enteros (int) -----
         self.load_word(q.arg1, "$t0")
         self.load_word(q.arg2, "$t1")
         int_ops = {
-            '+': 'add', '-': 'sub', '*': 'mul',
-            '<': 'slt', '>': 'sgt', '<=': 'sle',
-            '>=': 'sge', '==': 'seq', '!=': 'sne',
+            "+": "add",
+            "-": "sub",
+            "*": "mul",
+            "<": "slt",
+            ">": "sgt",
+            "<=": "sle",
+            ">=": "sge",
+            "==": "seq",
+            "!=": "sne",
         }
         if op in int_ops:
             self.emit(f"{int_ops[op]} $t0, $t0, $t1")
-        elif op == '/':
+        elif op == "/":
             self.emit("beq $t1, $zero, __err_div")
             self.emit("div $t0, $t1")
             self.emit("mflo $t0")
-        elif op == '%':
+        elif op == "%":
             self.emit("beq $t1, $zero, __err_div")
             self.emit("div $t0, $t1")
             self.emit("mfhi $t0")
@@ -372,19 +406,19 @@ class MipsGenerator:
 
     def call(self, q: Quad):
         n = int(q.arg2)
-        arg_types = self.pending[len(self.pending) - n:]
-        del self.pending[len(self.pending) - n:]
-        if q.arg1 in ('imprimir', 'print'):
+        arg_types = self.pending[len(self.pending) - n :]
+        del self.pending[len(self.pending) - n :]
+        if q.arg1 in ("imprimir", "print"):
             for i, t in enumerate(arg_types):
                 offset = 8 * (n - 1 - i)
                 if i:
                     self.emit("li $a0, 32")
                     self.emit("li $v0, 11                 # espacio")
                     self.emit("syscall")
-                if t == 'float':
+                if t == "float":
                     self.emit(f"l.d $f12, {offset}($sp)")
                     self.emit("li $v0, 3                  # print_double")
-                elif t == 'string':
+                elif t == "string":
                     self.emit(f"lw $a0, {offset}($sp)")
                     self.emit("li $v0, 4                  # print_string")
                 else:
@@ -399,7 +433,7 @@ class MipsGenerator:
         if n:
             self.emit(f"addi $sp, $sp, {8 * n}           # saca los argumentos")
         if q.result:
-            if self.type_of(q.result) == 'float':
+            if self.type_of(q.result) == "float":
                 self.store_double("$f0", q.result)
             else:
                 self.store_word("$v0", q.result)
@@ -407,7 +441,7 @@ class MipsGenerator:
     # ---------- rutinas de apoyo (runtime) ----------
     def runtime(self):
         self.text.append("""
-# ======================= RUNTIME =======================
+# ------------------------------ RUNTIME 
 # __concat: $a0 = s1, $a1 = s2  ->  $v0 = nueva cadena s1 + s2 (memoria con sbrk)
 __concat:
     move $t4, $a0

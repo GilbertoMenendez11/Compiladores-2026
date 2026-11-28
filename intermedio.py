@@ -69,7 +69,7 @@ class IntermediateCodeGenerator:
         self.label_count = 0
         self.scopes: list[dict[str, str]] = [{}]  # nombre fuente -> nombre en el código
         self.rename_count: dict[str, int] = {}
-        self.global_names = set()
+        self.global_names: set[str] = set()
         self.functions: dict[str, ASTNode] = {}
         self.function_list: list[ASTNode] = []
         self.current_return_type: str | None = None
@@ -130,9 +130,11 @@ class IntermediateCodeGenerator:
 
     def operand_type(self, op: str) -> str:
         """Determina el tipo concreto de un literal, variable o temporal."""
+        if not op:
+            return "int"
         if op.startswith('"'):
             return "string"
-        if op[0].isdigit():
+        if op[0].isdigit() or (op[0] == "-" and len(op) > 1 and op[1].isdigit()):
             return "float" if "." in op else "int"
         if op in self.types[self.current_function]:
             return self.types[self.current_function][op]
@@ -153,62 +155,173 @@ class IntermediateCodeGenerator:
                 name = child.value.split()[-1]
                 self.functions[name] = child
                 self.function_list.append(child)
-                self.return_types[name] = self.concrete_type(
-                    getattr(child, "type", None)
-                )
             self._collect_functions(child)
 
     def _collect_globals(self, ast: ASTNode):
-        """Identifica nombres asignados en el ámbito global."""
-        for n in ast.children:
-            if (
-                n.kind == "SentenciaExpresion"
-                and n.children
-                and n.children[0].kind == "Asignacion"
-            ):
-                self.global_names.add(n.children[0].value)
-            elif n.kind == "Asignacion":
-                self.global_names.add(n.value)
-
-    def _infer_param_types(self, ast: ASTNode):
-        """Infiere el tipo concreto de cada parámetro según las llamadas en el AST."""
-        inferred: dict[str, list[str | None]] = {
-            name: [None] * len(fn.children[0].children)
-            for name, fn in self.functions.items()
-        }
+        """Identifica nombres asignados en el ámbito global (incluyendo if/while/for globales)."""
 
         def walk(node: ASTNode):
-            if node.kind == "Llamada" and node.value in inferred:
-                slots = inferred[node.value]
-                for i, arg in enumerate(node.children):
-                    if i >= len(slots):
-                        break
-                    arg_type = getattr(arg, "type", None)
-                    if arg_type not in ("int", "float", "string"):
-                        continue
-                    if slots[i] is None:
-                        slots[i] = arg_type
-                    elif {slots[i], arg_type} == {"int", "float"}:
-                        slots[i] = "float"
+            if node.kind == "Funcion":
+                return
+            if node.kind in ("Asignacion", "For") and node.value:
+                self.global_names.add(node.value)
             for child in node.children:
                 walk(child)
 
-        walk(ast)
-        self.param_types = {
-            name: [t or "int" for t in slots] for name, slots in inferred.items()
+        for n in ast.children:
+            walk(n)
+
+    def _infer_types(self, ast: ASTNode):
+        """Infiere tipos concretos de parámetros y retornos mediante punto fijo."""
+        global_env: dict[str, str] = {}
+        param_slots: dict[str, list[str | None]] = {
+            name: [None] * len(fn.children[0].children)
+            for name, fn in self.functions.items()
         }
+        ret_types: dict[str, str | None] = {}
+        for name, fn in self.functions.items():
+            sem_t = getattr(fn, "type", None)
+            ret_types[name] = (
+                sem_t if sem_t in ("void", "int", "float", "string") else None
+            )
+
+        def merge_type(current: str | None, incoming: str | None) -> str | None:
+            if incoming not in ("int", "float", "string"):
+                return current
+            if current is None:
+                return incoming
+            if {current, incoming} == {"int", "float"}:
+                return "float"
+            return current
+
+        def infer_expr(node: ASTNode, env: dict[str, str]) -> str | None:
+            kind = node.kind
+            if kind == "Entero":
+                return "int"
+            if kind == "Flotante":
+                return "float"
+            if kind == "Cadena":
+                return "string"
+            if kind in ("Variable", "Identificador"):
+                return env.get(node.value) or global_env.get(node.value)
+            if kind == "Asignacion":
+                val_t = infer_expr(node.children[0], env)
+                decl_t = getattr(node, "type", None)
+                t = decl_t if decl_t in ("int", "float", "string") else val_t
+                if t is not None:
+                    env[node.value] = merge_type(env.get(node.value), t) or t
+                return env.get(node.value)
+            if kind == "OpUnaria":
+                ot = infer_expr(node.children[0], env)
+                return "int" if node.value == "not" else ot
+            if kind == "OpBinaria":
+                lt = infer_expr(node.children[0], env)
+                rt = infer_expr(node.children[1], env)
+                op = node.value
+                if op in ("==", "!=", "<", "<=", ">", ">="):
+                    return "int"
+                if op == "/":
+                    return "float"
+                if op == "+" and "string" in (lt, rt):
+                    return "string"
+                if "float" in (lt, rt):
+                    return "float"
+                if lt == "int" and rt == "int":
+                    return "int"
+                return None
+            if kind == "Llamada":
+                arg_types = [infer_expr(arg, env) for arg in node.children]
+                if node.value in param_slots:
+                    slots = param_slots[node.value]
+                    for i, at in enumerate(arg_types):
+                        if i < len(slots):
+                            slots[i] = merge_type(slots[i], at)
+                if node.value in BUILTINS:
+                    return "void"
+                return ret_types.get(node.value)
+            return None
+
+        def infer_stmt(node: ASTNode, env: dict[str, str], returns: list[str] | None):
+            kind = node.kind
+            if kind == "Funcion":
+                return
+            if kind == "SentenciaExpresion":
+                if node.children:
+                    infer_expr(node.children[0], env)
+            elif kind == "Bloque":
+                for child in node.children:
+                    infer_stmt(child, env, returns)
+            elif kind == "If":
+                infer_expr(node.children[0].children[0], env)
+                for branch in node.children[1:]:
+                    infer_stmt(branch.children[0], env, returns)
+            elif kind == "While":
+                cond = (
+                    node.children[0].children[0]
+                    if node.children[0].kind == "Condicion"
+                    else node.children[0]
+                )
+                infer_expr(cond, env)
+                infer_stmt(node.children[1], env, returns)
+            elif kind == "For":
+                infer_expr(node.children[0].children[0], env)
+                infer_expr(node.children[1].children[0], env)
+                infer_expr(node.children[2].children[0], env)
+                env[node.value] = "int"
+                infer_stmt(node.children[3], env, returns)
+            elif kind == "Return":
+                if node.children:
+                    rt = infer_expr(node.children[0], env)
+                    if returns is not None and rt is not None:
+                        returns.append(rt)
+
+        max_passes = max(2, len(self.function_list) + 2)
+        for _ in range(max_passes):
+            snapshot = (
+                dict(global_env),
+                {k: list(v) for k, v in param_slots.items()},
+                dict(ret_types),
+            )
+            for n in ast.children:
+                if n.kind != "Funcion":
+                    infer_stmt(n, global_env, None)
+            for fn in self.function_list:
+                name = fn.value.split()[-1]
+                params_node, body = fn.children
+                local_env: dict[str, str] = {}
+                for i, p in enumerate(params_node.children):
+                    pt = param_slots[name][i]
+                    if pt is not None:
+                        local_env[p.value] = pt
+                returns: list[str] = []
+                infer_stmt(body, local_env, returns)
+                if ret_types[name] != "void":
+                    for rt in returns:
+                        ret_types[name] = merge_type(ret_types[name], rt)
+            after = (
+                dict(global_env),
+                {k: list(v) for k, v in param_slots.items()},
+                dict(ret_types),
+            )
+            if after == snapshot:
+                break
+
+        self.param_types = {
+            name: [t or "int" for t in slots] for name, slots in param_slots.items()
+        }
+        self.return_types = {name: (t or "int") for name, t in ret_types.items()}
 
     # ---------- programa ----------
     def generate(self, ast: ASTNode) -> list[Quad]:
         """
         Estructura del código generado:
           1. Código global (variables globales y sentencias fuera de funciones)
-          2. call main, 0  (si existe main)  y  halt
+          2. call main, 0  (si existe main y no fue llamada)  y  halt
           3. Cada función: func nombre(params): ... end_func
         """
         self._collect_globals(ast)
         self._collect_functions(ast)
-        self._infer_param_types(ast)
+        self._infer_types(ast)
 
         for n in ast.children:
             if n.kind != "Funcion":
@@ -279,7 +392,7 @@ class IntermediateCodeGenerator:
         pass
 
     def stmt_Bloque(self, node: ASTNode):
-        # En Python los bloques if/else/while comparten el ámbito de la función actual.
+        # En Python los bloques if/else/while/for comparten el ámbito de la función actual.
         for child in node.children:
             self.statement(child)
 
@@ -316,6 +429,60 @@ class IntermediateCodeGenerator:
         self.statement(node.children[1])
         self.emit("goto", None, None, start)
         self.emit("label", None, None, end)
+
+    def stmt_For(self, node: ASTNode):
+        inicio_node = node.children[0].children[0]
+        fin_node = node.children[1].children[0]
+        paso_node = node.children[2].children[0]
+        body = node.children[3]
+
+        start_val = self.expr(inicio_node)
+        end_val = self.expr(fin_node)
+        step_val = self.expr(paso_node)
+
+        if node.value in self.scopes[-1]:
+            var_ir = self.scopes[-1][node.value]
+        else:
+            var_ir = self.declare(node.value, "int")
+        self.emit("=", start_val, None, var_ir)
+
+        lbl_start, lbl_end = self.new_label(), self.new_label()
+        self.emit("label", None, None, lbl_start)
+
+        is_neg_literal = (
+            paso_node.kind == "OpUnaria"
+            and paso_node.value == "-"
+            and paso_node.children
+            and paso_node.children[0].kind == "Entero"
+        )
+        if paso_node.kind == "Entero":
+            cond = self.new_temp("int")
+            self.emit("<", var_ir, end_val, cond)
+            self.emit("if_false", cond, None, lbl_end)
+        elif is_neg_literal:
+            cond = self.new_temp("int")
+            self.emit(">", var_ir, end_val, cond)
+            self.emit("if_false", cond, None, lbl_end)
+        else:
+            lbl_neg, lbl_chk = self.new_label(), self.new_label()
+            t_pos = self.new_temp("int")
+            self.emit(">", step_val, "0", t_pos)
+            self.emit("if_false", t_pos, None, lbl_neg)
+            cond = self.new_temp("int")
+            self.emit("<", var_ir, end_val, cond)
+            self.emit("goto", None, None, lbl_chk)
+            self.emit("label", None, None, lbl_neg)
+            self.emit(">", var_ir, end_val, cond)
+            self.emit("label", None, None, lbl_chk)
+            self.emit("if_false", cond, None, lbl_end)
+
+        self.statement(body)
+
+        next_val = self.new_temp("int")
+        self.emit("+", var_ir, step_val, next_val)
+        self.emit("=", next_val, None, var_ir)
+        self.emit("goto", None, None, lbl_start)
+        self.emit("label", None, None, lbl_end)
 
     def stmt_Return(self, node: ASTNode):
         if node.children:
