@@ -107,8 +107,7 @@ Las fases posteriores no se ejecutan si una fase de análisis encuentra errores.
 
 ## Lenguaje implementado
 
-El lenguaje usa sintaxis inspirada en Python, pero no implementa Python completo.
-Los bloques se delimitan con dos puntos, salto de línea e indentación:
+Usa un subconjunto de sintaxis tipo Python, donde cada bloque inicia tras : y un salto de línea, controlado por indentación.
 
 ```python
 def calcular(n):
