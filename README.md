@@ -275,7 +275,7 @@ recursivo y de división entre cero.
 ## Documentación relacionada
 
 `GRAMATICA.md` contiene la descripción EBNF y la precedencia de operadores.
-Para conocer exactamente qué acepta la implementación actual, consulta también
+Para conocer exactamente qué acepta la implementación actual, consultar también
 la sección [Lenguaje implementado](#lenguaje-implementado): algunos elementos
 que aparecen en el lexer o en la gramática todavía no están soportados por el
 parser y las fases siguientes.
