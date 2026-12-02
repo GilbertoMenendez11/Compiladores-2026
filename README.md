@@ -26,7 +26,7 @@ Desde la carpeta raíz del proyecto:
 python main.py tests/caso_valido.txt
 ```
 
-El compilador ejecuta las fases en orden y genera `tests/caso_valido.asm` junto
+El compilador ejecutar las fases en orden y genera `tests/caso_valido.asm` junto
 al archivo fuente cuando la compilación termina correctamente. Los errores se
 informan en la consola y detienen las fases posteriores.
 
