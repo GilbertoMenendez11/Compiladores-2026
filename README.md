@@ -1,171 +1,281 @@
-# Compiladores-2026 — Compilador de Subconjunto de Python a MIPS32
+# Compiladores-2026
 
-Compilador completo de cuatro fases escrito en Python puro (sin librerías externas de análisis como PLY, ANTLR o Flex) para un subconjunto de Python basado en indentación, con generación de código intermedio (cuádruplos) y ensamblador MIPS32 ejecutable en **MARS 4.5**.
+Compilador de un subconjunto imperativo de Python a MIPS32. Está escrito en
+Python y organiza el proceso en cuatro fases: análisis léxico, análisis
+sintáctico, análisis semántico y generación de código intermedio y ensamblador.
+El archivo `.asm` resultante se puede ejecutar en **MARS 4.5**.
 
----
+## Integrantes
 
-## 1. Resumen de las Fases y Arquitectura
+- Jennifer Tatiana Guerra Figueroa — `GF22-I04-002`
+- Gilberto José Menéndez Pérez — `MP22-I04-001`
+- Daniel Alexander Reyes Pérez — `RP22-I04-002`
 
-| Fase | Módulo | Responsabilidad principal |
-| :--- | :--- | :--- |
-| **Fase 1: Análisis Léxico** | `lexer.py` | Escanea el código fuente mediante expresiones regulares y una pila de indentación (`NEWLINE`, `INDENT`, `DEDENT`). Detecta cadenas sin cerrar, errores de indentación y caracteres no reconocidos con línea y columna sin detener el análisis. |
-| **Fase 2: Análisis Sintáctico** | `sintactico.py` | Analizador descendente recursivo acorde a `GRAMATICA.md`. Construye el AST (`def`, `if`/`elif`/`else`, `while`, `for ... in range(...)`, `return`, expresiones y llamadas) e implementa recuperación de errores en modo pánico. |
-| **Fase 3: Análisis Semántico** | `semantico.py` | Administra la Tabla de Símbolos con ámbitos anidados (`global` y `funcion:<nombre>`), infiere y valida tipos (`int`, `float`, `string`, `void`, `any`), aplica las verificaciones semánticas obligatorias y decora el AST con el atributo `.type`. |
-| **Fase 4A: Código Intermedio** | `intermedio.py` | Concreta los tipos de parámetros y retornos mediante inferencia de punto fijo y traduce el AST decorado a Código de Tres Direcciones (cuádruplos), insertando conversiones implícitas `int -> float` (`itof`). |
-| **Fase 4B: Código Objeto MIPS32** | `mips.py` | Traduce los cuádruplos a ensamblador MIPS32 (`.asm`) para MARS 4.5. Soporta enteros (`int`), punto flotante (`double`), cadenas (`__concat`, `__strequal`), `imprimir`/`print`, recursión y control de errores en tiempo de ejecución. |
-| **Orquestador CLI** | `main.py` | Punto de entrada único que ejecuta todas las fases en secuencia y expone las banderas `--tokens`, `--ast`, `--cuadruplos` y `--asm`. |
-
----
-
-## 2. Manual de Uso
+## Manual de usuario
 
 ### Requisitos
-- **Python 3.8 o superior** (solo biblioteca estándar).
-- **Java (JRE/JDK)** y **`Mars4_5.jar`** ubicado en la carpeta raíz del proyecto (descarga oficial: https://github.com/dpetersanderson/MARS/releases).
 
-### Compilación
-Desde la carpeta raíz del repositorio:
+- Python 3.8 o superior; no se requieren paquetes externos.
+- Java (JRE/JDK) y Mars4_5.jar ubicado en la carpeta raíz del proyecto (descarga oficial: https://github.com/dpetersanderson/MARS/releases ).
+
+### Compilar un programa
+
+Desde la carpeta raíz del proyecto:
 
 ```bash
-# Compilación estándar (genera el archivo .asm junto al archivo fuente)
 python main.py tests/caso_valido.txt
-
-# Mostrar la lista completa de tokens (Fase 1)
-python main.py tests/caso_valido.txt --tokens
-
-# Mostrar el AST (Fase 2) y el AST decorado con tipos (Fase 3)
-python main.py tests/caso_valido.txt --ast
-
-# Mostrar la tabla de cuádruplos (Fase 4A)
-python main.py tests/caso_valido.txt --cuadruplos
-
-# Imprimir en consola el código MIPS32 generado (Fase 4B)
-python main.py tests/caso_valido.txt --asm
-
-# Combinar todas las opciones en una sola corrida
-python main.py tests/caso_valido.txt --tokens --ast --cuadruplos --asm
 ```
 
-### Ejecución en MARS 4.5
+El compilador ejecuta las fases en orden y genera `tests/caso_valido.asm` junto
+al archivo fuente cuando la compilación termina correctamente. Los errores se
+informan en la consola y detienen las fases posteriores.
 
-**Desde consola:**
+Opciones disponibles (se pueden combinar):
+
+| Opción | Información adicional |
+|---|---|
+| `--tokens` | Imprime todos los tokens; sin esta opción solo muestra su cantidad. |
+| `--ast` | Imprime el AST y, tras el análisis semántico, el AST decorado con tipos. |
+| `--cuadruplos` | Imprime la tabla de cuádruplos, además del código intermedio. |
+| `--asm` | Imprime en consola el ensamblador MIPS generado. |
+
+El archivo `.asm` se genera en una compilación exitosa tanto si se especifica
+`--asm` como si no.
+
+### Ejecutar en MARS 4.5
+
+Desde consola:
+
 ```bash
 java -jar Mars4_5.jar nc tests/caso_valido.asm
 ```
 
-**Desde la interfaz gráfica (GUI):**
-1. Ejecutar `java -jar Mars4_5.jar`.
-2. Abrir el archivo `.asm` en `File -> Open...`.
-3. Presionar **Assemble** (`F3`) y luego **Run** (`F5`).
-4. Revisar la salida del programa en el panel **Run I/O**.
+En la interfaz gráfica, ejecutar `java -jar Mars4_5.jar`, abrir el archivo `.asm`
+con **File > Open**, presiona **Assemble (F3)** y luego **Run (F5)**. La salida
+del programa aparece en **Run I/O**.
 
----
+## Estructura del proyecto
 
-## 3. Instrucciones del Código Intermedio (Cuádruplos)
+```text
+main.py          Entrada de línea de comandos y orquestación de las fases
+lexer.py         Fase 1: tokens, líneas y bloques por indentación
+sintactico.py    Fase 2: parser descendente recursivo y construcción del AST
+semantico.py     Fase 3: tabla de símbolos, ámbitos y comprobación de tipos
+intermedio.py    Fase 4A: código de tres direcciones y cuádruplos
+mips.py          Fase 4B: generación de ensamblador MIPS32 para MARS
+GRAMATICA.md     Documento de gramática y precedencia
+Mars4_5.jar      Simulador MARS 4.5 incluido
+tests/
+  caso_valido.txt
+  caso_valido.asm
+  caso_recursion.txt
+  caso_recursion.asm
+  caso_error_division.txt
+  caso_error_div0.asm
+  caso_error_recursion.txt
+  caso_error_sin_return.txt
+  caso_error_lexico.txt
+  caso_error.txt
+  caso_semantico_error.txt
+  caso_semantico_valido.txt
+  caso_semantico_valido.asm
+  caso_funcion_anidada.txt
+  caso_mips_completo.txt
+  caso_mips_completo.asm
+  capturas/
+    caso_valido_mars.png
+    caso_recursion_mars.png
+    caso_error_division_mars.png
+```
 
-Cada instrucción del código intermedio se almacena como un cuádruplo `(op, arg1, arg2, result)`:
+## Resumen de las fases
 
-| Operación (`op`) | Formato impreso | Descripción |
-| :--- | :--- | :--- |
-| `=` | `r = a1` | Asignación o copia de valor hacia una variable o temporal. |
-| `+`, `-`, `*`, `/`, `%` | `r = a1 op a2` | Operación aritmética o concatenación de cadenas (`+`). |
-| `<`, `<=`, `>`, `>=`, `==`, `!=` | `r = a1 op a2` | Comparación relacional o de igualdad (produce `1` o `0`). |
-| `neg`, `not` | `r = -a1` / `r = not a1` | Negación aritmética o lógica unaria. |
-| `itof` | `r = (float) a1` | Conversión implícita de entero (`int`) a punto flotante (`double`). |
-| `label` | `L1:` | Etiqueta de destino para saltos de control. |
-| `goto` | `goto L1` | Salto incondicional a una etiqueta. |
-| `if_false` | `if_false a1 goto L1` | Salto condicional si `a1` equivale a `0` (`0.0` para `float`). |
-| `param` | `param a1` | Apila un argumento en la pila antes de invocar una función. |
-| `call` | `r = call f, n` / `call f, n` | Invoca la función `f` con `n` argumentos (guardando o descartando el retorno). |
-| `return` | `return a1` / `return` | Carga el valor de retorno (`$v0` o `$f0`) y salta al epílogo de la función. |
-| `func` / `end_func` | `func f(p1, p2):` / `end_func` | Delimitan el prólogo y epílogo de una función. |
-| `halt` | `halt` | Detiene la ejecución del programa (`syscall 10`). |
+```text
+fuente ──[lexer]──> tokens ──[parser]──> AST ──[semántico]──> AST tipado + símbolos
+       ──[intermedio]──> cuádruplos ──[MIPS]──> archivo .asm ──> MARS
+```
 
-### Ejemplo comentado (`calcular_promedio` en `tests/caso_valido.txt`)
+| Fase | Entrada | Salida | Responsabilidad |
+|---|---|---|---|
+| 1. Léxico | Texto fuente | Tokens | Reconoce lexemas, registra posiciones y genera `NEWLINE`, `INDENT` y `DEDENT`. |
+| 2. Sintáctico | Tokens | AST | Comprueba la estructura y recupera errores para continuar analizando. |
+| 3. Semántico | AST | AST con tipos y tabla de símbolos | Comprueba nombres, ámbitos, tipos, llamadas y retornos. |
+| 4A. Intermedio | AST analizado | Cuádruplos | Emite código de tres direcciones y conversiones numéricas implícitas. |
+| 4B. MIPS32 | Cuádruplos | Archivo `.asm` | Traduce operaciones, funciones y cadenas para MARS; incorpora comprobaciones de ejecución. |
 
-Código fuente:
+Las fases posteriores no se ejecutan si una fase de análisis encuentra errores.
+
+## Lenguaje implementado
+
+El lenguaje usa sintaxis inspirada en Python, pero no implementa Python completo.
+Los bloques se delimitan con dos puntos, salto de línea e indentación:
+
 ```python
-def calcular_promedio(n1, n2, n3):
-    suma = sumar_tres(n1, n2, n3)
-    promedio = suma / 3
-    return promedio
+def calcular(n):
+    if n > 0:
+        return n * 2
+    else:
+        return 0
 ```
 
-Código de tres direcciones generado:
-```text
-func calcular_promedio(n1, n2, n3):   # Prólogo: reserva espacio en pila para locales y temporales
-    param n1                          # Apila el 1er parámetro (double de 8 bytes)
-    param n2                          # Apila el 2do parámetro (double de 8 bytes)
-    param n3                          # Apila el 3er parámetro (double de 8 bytes)
-    t3 = call sumar_tres, 3           # Llama a sumar_tres y guarda el retorno ($f0) en t3
-    suma = t3                         # Inicializa la variable local 'suma'
-    t4 = (float) 3                    # Conversión implícita int -> float (itof) para '/'
-    t5 = suma / t4                    # División flotante (div.d con validación de divisor != 0.0)
-    promedio = t5                     # Almacena el resultado en la variable local 'promedio'
-    return promedio                   # Carga 'promedio' en $f0 y salta a f_calcular_promedio_ret
-end_func                              # Epílogo: decrementa __depth, restaura $fp/$ra y retorna
-```
+El parser admite:
 
----
+- Definiciones de función con parámetros, llamadas y `return`.
+- `if`/`elif`/`else` y `while`.
+- `for` sobre `range(...)` con uno, dos o tres argumentos.
+- Asignaciones con `=`; las variables se crean al asignarles por primera vez.
+- Literales enteros, flotantes y cadenas.
+- Operadores unarios `-` y `not`; aritmética `+`, `-`, `*`, `/`, `%`;
+  comparaciones `<`, `<=`, `>`, `>=`, `==`, `!=`.
+- Las funciones predefinidas `imprimir(...)` y `print(...)`, que aceptan
+  cualquier cantidad de argumentos y escriben una línea en la salida de MARS.
 
-## 4. Diagrama del Registro de Activación (MIPS32)
+El lexer reconoce más elementos que los aceptados por el parser. En particular,
+`True`, `False`, `None`, `and`, `or`, `is`, `**`, `//`, asignaciones
+compuestas (`+=`, entre otras) y corchetes tienen tokens, pero no están
+implementados como expresiones o sentencias. `in` sí se utiliza en el
+encabezado de `for ... in range(...)`, pero no como operador de expresión.
 
-Todas las variables, parámetros y temporales ocupan **8 bytes** para garantizar alineación de 8 bytes requerida por los `double` en MIPS32. Las variables globales residen en `.data` con el prefijo `g_<nombre>`, mientras que parámetros, locales y temporales se direccionan respecto a `$fp`.
+## Fase 1: Análisis léxico
 
-```text
-Direcciones altas
-+--------------------------------------------------+
-|  Parámetro 1 (p_0)             16 + 8*(n-1)($fp) |  <- Apilado por el llamador
-|  ...                                             |
-|  Parámetro n (p_{n-1})                  16($fp)  |  <- Último argumento apilado
-+==================================================+  <- $sp antes del prólogo
-|  [4 bytes de relleno de alineación]     12($fp)  |
-|  Dirección de retorno ($ra guardado)     8($fp)  |  <- Prólogo fijo (16 bytes)
-|  [4 bytes de relleno de alineación]      4($fp)  |
-|  Marco anterior ($fp guardado)           0($fp)  |  <- $fp actual apunta aquí
-+==================================================+
-|  Local / Temporal 1                     -8($fp)  |  <- Reservados por frame_size
-|  Local / Temporal 2                    -16($fp)  |
-|  ...                                             |
-|  Local / Temporal m                   -8*m($fp)  |  <- $sp actual apunta aquí
-+--------------------------------------------------+
-Direcciones bajas (la pila crece hacia abajo)
-```
+`lexer.py` combina los patrones de `TOKEN_SPECIFICATION` en una expresión
+regular. `tokenize()` produce tokens con línea y columna y mantiene una pila
+de indentación para emitir `INDENT` y `DEDENT`. Los comentarios `# ...` y los
+espacios se ignoran.
 
-### Convenciones y protecciones en tiempo de ejecución (`runtime`)
-- **Registros de retorno:** valores `int` y direcciones de `string` se devuelven en `$v0`; valores `float` (`double`) se devuelven en `$f0`.
-- **División entre cero (`__err_div`):** verifica divisor igual a `0` o `0.0` antes de `/`, `%` y `div.d`.
-- **Desbordamiento de pila (`__err_stack`):** controla la profundidad de llamadas mediante `__depth` con un límite de `1000` llamadas anidadas.
-- **Función sin `return` (`__noret_<func>`):** si una función no `void` alcanza `end_func` sin ejecutar `return`, imprime el error y termina con `syscall 10`.
-- **Manejo de cadenas:** rutinas `__concat` (reserva dinámica con `sbrk`, `syscall 9`) y `__strequal` (comparación carácter por carácter).
+| Categoría | Tokens principales |
+|---|---|
+| Palabras reservadas | `PR_DEF`, `PR_IF`, `PR_ELIF`, `PR_ELSE`, `PR_WHILE`, `PR_FOR`, `PR_RETURN` |
+| Identificadores | `ID` |
+| Literales | `INT_LITERAL`, `FLOAT_LITERAL`, `STRING_LITERAL` |
+| Operadores | `OP_ARITH`, `OP_REL`, `OP_ASSIGN`, `OP_LOGIC` |
+| Estructura | `NEWLINE`, `INDENT`, `DEDENT`; delimitadores `DELIM` |
 
----
+Reporta caracteres no reconocidos, cadenas sin cerrar y errores de indentación
+con su posición. El escaneo continúa para poder informar más de un error
+léxico en una misma ejecución.
 
-## 5. Pruebas Incluidas (`/tests`)
+## Fase 2: Análisis sintáctico
 
-| Archivo | Propósito | Salida / comportamiento esperado |
-| :--- | :--- | :--- |
-| `tests/caso_valido.txt` + `tests/caso_valido.asm` | Promedio de 3 notas con funciones y `if`/`elif`/`else`. | Imprime `Notas: 8.5 9.0 8.0`, `Promedio: 8.5` y `Estado: Aprobado` en MARS. |
-| `tests/caso_recursion.txt` | Funciones recursivas (`factorial`, `fibonacci`) y ciclos `for`. | Imprime factoriales del 1 al 6 y Fibonacci del 0 al 7 en MARS. |
-| `tests/caso_error_division.txt` | Error en tiempo de ejecución: división entre cero. | `[ERROR DE EJECUCION] Division entre cero`. |
-| `tests/caso_error_recursion.txt` | Error en tiempo de ejecución: recursión infinita. | `[ERROR DE EJECUCION] Desbordamiento de pila: mas de 1000 llamadas anidadas`. |
-| `tests/caso_error_sin_return.txt` | Error en tiempo de ejecución: función que termina sin `return`. | `[ERROR DE EJECUCION] La funcion 'buscar' termino sin retornar un valor`. |
-| `tests/caso_mips_completo.txt` | Caso integral de defensa (funciones, `if`/`elif`/`else`, `while`, `for`, recursión, `float`, `string`, `-`, `not`). | Ejecuta todas las construcciones y muestra 9 líneas de salida en MARS. |
-| `tests/caso_error_lexico.txt` | Caracteres inválidos (`&`, `@`) y cadena sin cerrar. | Reporta los errores léxicos con línea y columna y continúa el escaneo. |
-| `tests/caso_error.txt` | Múltiples errores sintácticos en una sola corrida. | Modo pánico reporta todos los errores sintácticos sin detenerse en el primero. |
-| `tests/caso_semantico_error.txt` | Las 6 verificaciones semánticas obligatorias en una sola ejecución. | Reporta todos los errores semánticos con su posición. |
-| `tests/caso_semantico_valido.txt` y `tests/caso_funcion_anidada.txt` | Pruebas de regresión de fases anteriores. | Compilan y ejecutan limpiamente en MARS (`7.5` y terminación sin errores). |
+`sintactico.py` implementa un parser descendente recursivo. Cada función de
+análisis construye nodos `ASTNode`; el árbol se puede imprimir mediante
+`pretty()`. Los operadores se analizan con precedencia: asignación,
+igualdad, comparación, suma/resta, multiplicación/división/módulo y operadores
+unarios.
 
-### Capturas de MARS 4.5
-Las capturas de los tres casos principales ejecutándose en MARS 4.5 se guardan en `tests/capturas/`:
-- `tests/capturas/caso_valido_mars.png`
-- `tests/capturas/caso_recursion_mars.png`
-- `tests/capturas/caso_error_division_mars.png`
+Si encuentra un error, informa la posición y sincroniza el análisis hasta el
+siguiente salto de línea, dedent o inicio reconocido de sentencia. Así puede
+reportar varios errores sintácticos en una sola compilación.
 
----
+## Fase 3: Análisis semántico
 
-## 6. Reglas del Lenguaje y Documentación Adicional
+`semantico.py` recorre el AST y añade el atributo `.type` a los nodos
+analizados. Las variables reciben su tipo a partir de su primera asignación;
+los tipos disponibles son `int`, `float`, `string`, `void` y el tipo interno
+`any`, utilizado cuando aún se debe inferir el tipo.
 
-- La especificación EBNF completa y la tabla de precedencia de operadores se encuentran en [`GRAMATICA.md`](GRAMATICA.md).
-- Bloques estructurados por indentación (`def`, `if`/`elif`/`else`, `while`, `for ... in range(...)`, `return`).
-- Funciones predefinidas variádicas `imprimir(...)` y `print(...)`.
+La tabla de símbolos mantiene el ámbito global y un ámbito para cada función.
+Los bloques de control no crean un ámbito independiente. Las funciones se
+registran antes de analizar sus cuerpos, lo que permite llamadas recursivas.
+`imprimir` y `print` son funciones predefinidas variádicas de tipo `void`.
+
+Reglas de tipos principales:
+
+| Expresión u operación | Regla |
+|---|---|
+| `int` con `int` mediante `+`, `-`, `*` | Resultado `int`. |
+| Operación numérica entre `int` y `float` | Promoción a `float`. |
+| `/` entre valores numéricos | Resultado `float`. |
+| `string + string` | Concatenación; resultado `string`. |
+| Comparaciones numéricas | Resultado `int` (verdadero: 1; falso: 0). |
+| Comparación de cadenas | Solo `==` y `!=`. |
+| Asignar `int` a variable `float` | Permitido mediante promoción. |
+| Asignar `float` a variable `int` | Error por incompatibilidad de tipos. |
+| `range(inicio, fin, paso)` | Cada argumento debe ser `int`. |
+
+También se detectan nombres no declarados, redeclaraciones de funciones o
+parámetros, llamadas inválidas, condiciones no numéricas, uso incorrecto de
+`return` y tipos de retorno incompatibles.
+
+## Fase 4A: Código intermedio
+
+`intermedio.py` genera cuádruplos `(op, arg1, arg2, resultado)` y su
+representación legible de tres direcciones. Asigna temporales y etiquetas,
+convierte `int` a `float` con `itof` cuando es necesario, y renombra variables
+que ocultan otros nombres para mantener ubicaciones distintas en el código
+generado. También concreta los tipos de parámetros y retornos de funciones a
+partir de los tipos inferidos y las llamadas encontradas.
+
+| Cuádruplo | Forma legible | Uso |
+|---|---|---|
+| `(=, a, -, x)` | `x = a` | Asignación o copia. |
+| `(op, a, b, t)` | `t = a op b` | Aritmética, concatenación o comparación. |
+| `(neg, a, -, t)` / `(not, a, -, t)` | `t = -a` / `t = not a` | Operadores unarios. |
+| `(itof, a, -, t)` | `t = (float) a` | Conversión de entero a flotante. |
+| `(label, -, -, L)` / `(goto, -, -, L)` | `L:` / `goto L` | Control de flujo. |
+| `(if_false, a, -, L)` | `if_false a goto L` | Salto cuando la condición vale cero. |
+| `(param, a, -, -)` / `(call, f, n, t)` | `param a` / `t = call f, n` | Argumentos e invocaciones. |
+| `(return, a, -, -)` | `return a` | Retorno de función, con valor opcional. |
+| `(func, f, params, -)` / `(end_func, -, -, -)` | `func f(...):` / `end_func` | Delimitan el código de una función. |
+| `(halt, -, -, -)` | `halt` | Fin del programa. |
+
+## Fase 4B: Código objeto MIPS32
+
+`mips.py` traduce los cuádruplos a MIPS32 compatible con MARS y guarda el
+resultado junto al fuente, con extensión `.asm`.
+
+### Memoria y llamadas
+
+- Las variables globales se reservan en `.data` con etiquetas `g_<nombre>`.
+- Parámetros, variables locales y temporales se guardan en el registro de
+  activación respecto a `$fp`. Cada ubicación ocupa 8 bytes para permitir
+  valores `double`.
+- Los parámetros se apilan en orden de evaluación; el llamador libera el
+  espacio de argumentos después de la llamada.
+- El prólogo guarda `$ra` y `$fp`; el epílogo restaura el marco y retorna.
+- Los enteros y las direcciones de cadenas se retornan en `$v0`; los flotantes
+  (`double`) en `$f0`.
+
+Para una función con `n` parámetros, el parámetro `k` (empezando en cero) se
+lee en `16 + 8*(n-1-k)($fp)`. Los locales y temporales se ubican en
+`-8`, `-16`, etc. respecto a `$fp`.
+
+### Operaciones y comprobaciones de ejecución
+
+El backend soporta operaciones enteras y de punto flotante, comparaciones,
+saltos, concatenación de cadenas (`__concat`) e igualdad de cadenas
+(`__strequal`). `imprimir` y `print` escriben argumentos separados por espacios
+y terminan con un salto de línea.
+
+| Situación detectada en ejecución | Mensaje |
+|---|---|
+| División o módulo entre cero | `[ERROR DE EJECUCION] Division entre cero` |
+| Más de 1000 llamadas anidadas | `[ERROR DE EJECUCION] Desbordamiento de pila: mas de 1000 llamadas anidadas` |
+| Función con retorno no `void` que termina sin retornar | `[ERROR DE EJECUCION] La funcion 'nombre' termino sin retornar un valor` |
+
+## Casos de prueba
+
+| Archivo | Qué comprueba |
+|---|---|
+| `tests/caso_valido.txt` | Funciones, cálculo con flotantes y ramas `if`/`elif`/`else`; cuenta con ensamblador y captura de MARS. |
+| `tests/caso_recursion.txt` | Factorial, Fibonacci y ciclos `for`; cuenta con ensamblador y captura. |
+| `tests/caso_mips_completo.txt` | Funciones, recursión, `if`/`elif`/`else`, `while`, `for`, aritmética, flotantes y cadenas. |
+| `tests/caso_error_division.txt` | División entre cero en tiempo de ejecución. |
+| `tests/caso_error_recursion.txt` | Desbordamiento del límite de llamadas anidadas. |
+| `tests/caso_error_sin_return.txt` | Función que puede terminar sin ejecutar `return`. |
+| `tests/caso_error_lexico.txt` | Caracteres no reconocidos y cadena sin cerrar. |
+| `tests/caso_error.txt` | Recuperación ante varios errores sintácticos. |
+| `tests/caso_semantico_error.txt` | Errores de nombres, tipos, argumentos, parámetros y retornos. |
+| `tests/caso_semantico_valido.txt` | Inferencia de tipos, llamadas y variables globales desde funciones. |
+| `tests/caso_funcion_anidada.txt` | Caso de prueba de una función definida dentro de otra. |
+
+Las capturas disponibles están en `tests/capturas/` para los casos válido,
+recursivo y de división entre cero.
+
+## Documentación relacionada
+
+`GRAMATICA.md` contiene la descripción EBNF y la precedencia de operadores.
+Para conocer exactamente qué acepta la implementación actual, consulta también
+la sección [Lenguaje implementado](#lenguaje-implementado): algunos elementos
+que aparecen en el lexer o en la gramática todavía no están soportados por el
+parser y las fases siguientes.
