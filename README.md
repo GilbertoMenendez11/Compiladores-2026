@@ -90,8 +90,8 @@ tests/
 
 ## Resumen de las fases
 
-```text
-fuente ──[lexer]──> tokens ──[parser]──> AST ──[semántico]──> AST tipado + símbolos
+```
+código fuente ──[lexer]──> tokens ──[parser]──> AST ──[semántico]──> AST tipado + símbolos
        ──[intermedio]──> cuádruplos ──[MIPS]──> archivo .asm ──> MARS
 ```
 
