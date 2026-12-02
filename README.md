@@ -51,7 +51,7 @@ java -jar Mars4_5.jar nc tests/caso_valido.asm
 ```
 
 En la interfaz gráfica, ejecutar `java -jar Mars4_5.jar`, abrir el archivo `.asm`
-con **File > Open**, presiona **Assemble (F3)** y luego **Run (F5)**. La salida
+con **File > Open**, presionar **Assemble (F3)** y luego **Run (F5)**. La salida
 del programa aparece en **Run I/O**.
 
 ## Estructura del proyecto
